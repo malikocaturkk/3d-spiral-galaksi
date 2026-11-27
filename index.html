@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Spiral Galaksi</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+            background-color: #030308;
+            font-family: sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        #bilgi {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="bilgi">Sol Tık: Döndür | Sağ Tık: Kaydır | Tekerlek: Yakınlaştır</div>
+
+    <!-- Three.js ve Kamera Kontrolleri (CDN) -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // 1. Sahne, Kamera ve Renderer Kurulumu
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 4, 7);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        // Fare ile kamera kontrolü
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // 2. Galaksi Parametreleri (Buradaki değerlerle oynayarak görünümü değiştirebilirsin)
+        const parametreler = {
+            yildizSayisi: 60000,
+            boyut: 0.015,
+            yaricap: 6,
+            kolSayisi: 4,
+            kivrim: 1.2,
+            rastgelelik: 0.35,
+            rastgelelikGucu: 3,
+            icRenk: '#ff6030',  // Merkezdeki sıcak turuncu/sarı renk
+            disRenk: '#1b3984'  // Dış kollardaki mavi/mor renk
+        };
+
+        let geometry = null;
+        let material = null;
+        let points = null;
+
+        // 3. Galaksi Oluşturma Fonksiyonu
+        const galaksiOlustur = () => {
+            if (points !== null) {
+                geometry.dispose();
+                material.dispose();
+                scene.remove(points);
+            }
+
+            geometry = new THREE.BufferGeometry();
+            const pozisyonlar = new Float32Array(parametreler.yildizSayisi * 3);
+            const renkler = new Float32Array(parametreler.yildizSayisi * 3);
+
+            const renkIc = new THREE.Color(parametreler.icRenk);
+            const renkDis = new THREE.Color(parametreler.disRenk);
+
+            for (let i = 0; i < parametreler.yildizSayisi; i++) {
+                const i3 = i * 3;
+
+                // Merkeze olan uzaklık ve spiral kol açısı
+                const yaricap = Math.random() * parametreler.yaricap;
+                const kivrimAcisi = yaricap * parametreler.kivrim;
+                const kolAcisi = ((i % parametreler.kolSayisi) / parametreler.kolSayisi) * Math.PI * 2;
+
+                // Yıldızların kollardan dışarı doğal dağılımı
+                const rastgeleX = Math.pow(Math.random(), parametreler.rastgelelikGucu) * (Math.random() < 0.5 ? 1 : -1) * parametreler.rastgelelik * yaricap;
+                const rastgeleY = Math.pow(Math.random(), parametreler.rastgelelikGucu) * (Math.random() < 0.5 ? 1 : -1) * parametreler.rastgelelik * yaricap;
+                const rastgeleZ = Math.pow(Math.random(), parametreler.rastgelelikGucu) * (Math.random() < 0.5 ? 1 : -1) * parametreler.rastgelelik * yaricap;
+
+                pozisyonlar[i3]     = Math.cos(kolAcisi + kivrimAcisi) * yaricap + rastgeleX;
+                pozisyonlar[i3 + 1] = rastgeleY * 0.5; // Disk kalınlığı
+                pozisyonlar[i3 + 2] = Math.sin(kolAcisi + kivrimAcisi) * yaricap + rastgeleZ;
+
+                // Merkezden dışa doğru renk geçişi (Lerp)
+                const karisimRengi = renkIc.clone();
+                karisimRengi.lerp(renkDis, yaricap / parametreler.yaricap);
+
+                renkler[i3]     = karisimRengi.r;
+                renkler[i3 + 1] = karisimRengi.g;
+                renkler[i3 + 2] = karisimRengi.b;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(pozisyonlar, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(renkler, 3));
+
+            // Parçacık materyali
+            material = new THREE.PointsMaterial({
+                size: parametreler.boyut,
+                sizeAttenuation: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending, // Üst üste binen yıldızların parlamasını sağlar
+                vertexColors: true
+            });
+
+            points = new THREE.Points(geometry, material);
+            scene.add(points);
+        };
+
+        galaksiOlustur();
+
+        // 4. Pencere Boyutu Değişince Güncelleme
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        });
+
+        // 5. Animasyon Döngüsü
+        const clock = new THREE.Clock();
+
+        const animate = () => {
+            const gecenSure = clock.getElapsedTime();
+
+            // Galaksiyi kendi ekseni etrafında yavaşça döndür
+            points.rotation.y = gecenSure * 0.08;
+
+            controls.update();
+            renderer.render(scene, camera);
+            window.requestAnimationFrame(animate);
+        };
+
+        animate();
+    </script>
+</body>
+</html>
